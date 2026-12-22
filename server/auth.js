@@ -38,6 +38,7 @@ export function createAuth({ db, secret, secureCookie, sendCode, maxPerDay = 200
       UPDATE login_codes SET tries = tries + 1
       WHERE phone = ? AND expires_at > ? AND tries < ${MAX_TRIES} RETURNING code_hash`),
     deleteCode: db.prepare('DELETE FROM login_codes WHERE phone = ? OR expires_at <= ?'),
+    cancelCode: db.prepare('DELETE FROM login_codes WHERE phone = ? AND code_hash = ?'),
     addUser: db.prepare('INSERT OR IGNORE INTO users (phone, created_at) VALUES (?, ?)'),
     user: db.prepare('SELECT id FROM users WHERE phone = ?'),
     addSession: db.prepare('INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)'),
@@ -92,6 +93,7 @@ export function createAuth({ db, secret, secureCookie, sendCode, maxPerDay = 200
       try {
         await sendCode(phone, code);
       } catch (err) {
+        sql.cancelCode.run(phone, codeHash(phone, code));
         console.error(err.message);
         return refuse(res, 502, 'WhatsApp could not send the code. Check the number and try again in a minute.');
       }

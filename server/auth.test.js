@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { mock, test } from 'node:test';
@@ -7,7 +7,7 @@ import Database from 'better-sqlite3';
 import { createApp } from './app.js';
 import { openDb } from './db.js';
 import { parsePhone } from './validate.js';
-import { whatsappSender } from './whatsapp.js';
+import { bridgeSender, whatsappSender } from './whatsapp.js';
 
 const PHONE = '+491700000001';
 const MINUTE = 60_000;
@@ -114,7 +114,38 @@ test('a gateway failure is reported and still counts towards the limits', async 
   t.after(() => mock.restoreAll());
   app.fail = true;
   assert.equal((await app.ask()).status, 502);
+  assert.equal(app.db.prepare('SELECT COUNT(*) FROM login_codes').pluck().get(), 0);
   assert.equal((await app.ask()).status, 429);
+});
+
+test('the local bridge checks the number, sends to its WhatsApp address and requires confirmation', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'vice-'));
+  t.after(() => rmSync(dir, { recursive: true }));
+  const file = join(dir, '.bridge-token');
+  writeFileSync(file, 'first\n');
+  const send = bridgeSender(file);
+  const jid = '491700000001@s.whatsapp.net';
+  const request = t.mock.method(globalThis, 'fetch', async (url, { headers, body }) => {
+    if (url === 'http://127.0.0.1:8900/exists') {
+      assert.equal(headers.Authorization, 'Bearer first');
+      assert.deepEqual(JSON.parse(body), { phone: PHONE.slice(1) });
+      writeFileSync(file, 'second');
+      return Response.json({ exists: true, jid });
+    }
+    assert.equal(url, 'http://127.0.0.1:8900/send');
+    assert.equal(headers.Authorization, 'Bearer second');
+    assert.equal(JSON.parse(body).chatId, jid);
+    assert.match(JSON.parse(body).message, /012345/);
+    return Response.json({ success: true, messageId: 'sent' });
+  });
+  await send(PHONE, '012345');
+  assert.equal(request.mock.callCount(), 2);
+
+  request.mock.mockImplementation(async () => Response.json({ exists: false }));
+  await assert.rejects(send(PHONE, '012345'), /unavailable/);
+  assert.equal(request.mock.callCount(), 3);
+  request.mock.mockImplementation(async () => Response.json({ exists: true, jid }));
+  await assert.rejects(send(PHONE, '012345'), /did not confirm/);
 });
 
 test('the database holds no readable codes or session tokens', async (t) => {

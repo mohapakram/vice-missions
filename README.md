@@ -126,8 +126,15 @@ printed in the terminal. Run the tests with `npm test`.
 
 ## WhatsApp codes
 
-A public server needs a WhatsApp Business account to send the codes. In production the app
-does not start without one.
+Production requires one of the following senders. Codes are printed only in local development.
+
+**Local Hermes bridge.** Run the app on the same host as the connected bridge at
+`127.0.0.1:8900`. Set `WA_BRIDGE_TOKEN_FILE` to the absolute path of the WhatsApp session's
+`.bridge-token` file, readable by the app. This takes precedence over Meta. The app checks the
+number with `/exists`, sends a code to the returned WhatsApp address via `/send`, and signs the
+user in only after they enter that code. Keep the token file outside the repository.
+
+**Meta WhatsApp Cloud API**
 
 1. In [Meta for Developers](https://developers.facebook.com/apps), create an app with WhatsApp and add your sender number. Its phone number ID goes in `WHATSAPP_PHONE_NUMBER_ID`.
 2. In WhatsApp Manager, create an **authentication** template with a copy code button and a 5 minute expiry. Once it is approved, its name goes in `WHATSAPP_TEMPLATE` and its language in `WHATSAPP_LANGUAGE`.
