@@ -4,11 +4,11 @@
 
 # Vice Missions
 
-**Your habits, as an open-world mission list.**
+**Yoga, gym and German, run like the mission list of an open-world game.**
 
-Do the yoga. Hear nothing explode. Get paid in imaginary money.
+Do the yoga. Lift the thing. Learn the word. Get paid in imaginary money.
 
-<img src="docs/map.webp" alt="The mission list beside a city map, with the Hip Job mission open and a pink route leading to it">
+<img src="docs/map.webp" alt="Today's yoga, gym and German missions beside a city map, with Sun Salutation open">
 
 </div>
 
@@ -22,40 +22,68 @@ Pick a mission, set it as your destination, tick off the objectives, press `C`. 
 
 | On the map | In real life | For example |
 | --- | --- | --- |
-| **Story, main** | The routines that matter most, in chapters | *Sun Salutation*, 14 mornings |
-| **Story, optional** | Nice to have | *Lie Low*: ten minutes flat on the floor |
-| **Robberies** | Side money, entirely legal | *The Subscription Heist*: cancel the one you forgot |
-| **Activities** | Sports and movement | *Beach Run*: no car, no chase |
-| **Exploration** | Learning | *Learn 10 Spanish Words* |
+| **Story** | The routines that matter most, in chapters | *Sun Salutation*: yoga, every day |
+| **Activities** | Sports and movement | *Heavy Lifting*: the gym, 3 times a week |
+| **Exploration** | Learning | *Zehn Wörter*: ten German words, every day |
+| **Robberies** | Side money, entirely legal | Yours to plan |
 
-A new game starts empty, with three starter packs to choose from. Each loads with one button and
-is on offer until you have a mission in that category:
+Story also has an **Optional** list for the nice-to-haves, such as *Lie Low*: ten minutes flat on the floor.
 
-- **Yoga** (Story): seven missions, including *Hip Job*, which is a stretching routine and not a felony.
-- **Gym** (Activities): *Heavy Lifting*, *Leg Day* and *Beat Your Record*.
-- **German** (Exploration): ten words a day, up to ordering a coffee and staying in German.
+### Yoga
+
+<img src="docs/yoga.webp" alt="Story missions with Sun Salutation open, on day 12">
+
+*Sun Salutation* repeats every day and finishes after 14 mornings, at $100 each. Its pack has seven
+missions, including *Hip Job*, which is a stretching routine and not a felony.
+
+### Gym
+
+<img src="docs/gym.webp" alt="Activities missions at dusk with Heavy Lifting open, one of three visits done this week">
+
+*Heavy Lifting* needs three visits a week, on whichever days suit you, and finishes after 24. Also in
+the pack: *Leg Day* and *Beat Your Record*.
+
+### German
+
+<img src="docs/german.webp" alt="Exploration missions at night with Zehn Wörter open, on day 10">
+
+*Zehn Wörter* means "ten words". Thirty days of that is 300. Also in the pack: *Der, Die, Das*,
+*Listen In* and *Einen Kaffee, Bitte*, where you order a coffee and stay in German.
+
+A new game starts empty. Each of these packs loads with one button, and is on offer until you have a
+mission in its category.
+
+## A week with all three
+
+| Mission | Mon | Tue | Wed | Thu | Fri | Sat | Sun | Earned |
+| --- | :-: | :-: | :-: | :-: | :-: | :-: | :-: | --: |
+| *Sun Salutation* | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | $700 |
+| *Heavy Lifting* | ✅ | | ✅ | | ✅ | | | $450 |
+| *Zehn Wörter* | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | $560 |
+
+That is $1,710 for the week, none of it spendable.
 
 ## The city
 
+The map follows your clock: day, dusk, night. The rest of the empire is under Progress.
+
+<img src="docs/progress.webp" alt="Picture cards for Stats, Robberies, Activities and Exploration">
+
 <table>
   <tr>
-    <td width="50%"><img src="docs/night.webp" alt="The map in dark blue at night"><br><b>Night falls.</b> The map follows your clock: day, dusk, night.</td>
-    <td width="50%"><img src="docs/progress.webp" alt="Picture cards for Stats, Robberies, Activities and Exploration"><br><b>Progress.</b> One card for each side of your criminal wellness empire.</td>
-  </tr>
-  <tr>
-    <td><img src="docs/stats.webp" alt="Stats: story completion, missions finished, times passed, days played"><br><b>Stats.</b> Streaks, earnings and story completion, to one needless decimal.</td>
-    <td><img src="docs/recap.webp" alt="Story recap with a picture for each mission in chapter 1"><br><b>Story recap.</b> Every mission by chapter, with its own artwork.</td>
+    <td width="50%"><img src="docs/stats.webp" alt="Streaks: Sun Salutation 11 days, Heavy Lifting 3 weeks, Zehn Wörter 9 days"><br><b>Stats.</b> Streaks, earnings and story completion.</td>
+    <td width="50%"><img src="docs/recap.webp" alt="Exploration recap with two pictures unlocked and two locked"><br><b>Recaps.</b> Each mission's picture unlocks the first time you pass it.</td>
   </tr>
 </table>
 
 ### Pocket edition
 
-It works on a phone, which is where the mat is.
+It works on a phone, so it can come to the mat, the gym and the café.
 
 <p align="center">
-  <img src="docs/phone-list.webp" width="31%" alt="Mission list on a phone">
-  <img src="docs/phone-mission.webp" width="31%" alt="An open mission on a phone">
-  <img src="docs/phone-stats.webp" width="31%" alt="Stats on a phone">
+  <img src="docs/phone-list.webp" width="31%" alt="Today's missions on a phone">
+  <img src="docs/phone-mission.webp" width="31%" alt="Heavy Lifting open on a phone">
+  <img src="docs/phone-stats.webp" width="31%" alt="Streaks on a phone">
 </p>
 
 ## Cheat codes
