@@ -2,7 +2,7 @@ import express from 'express';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { createAuth } from './auth.js';
-import { YOGA_STARTER } from './starterPack.js';
+import { STARTER_PACKS } from './starterPacks.js';
 import { createStore, NotFound } from './store.js';
 import { BadRequest, parseMission, parseToday } from './validate.js';
 
@@ -42,7 +42,11 @@ export function createApp({ db, password, secret, secureCookie, staticDir }) {
   const id = (req) => Number(req.params.id);
 
   api.get('/state', change(() => {}));
-  api.post('/starter-pack', change(() => store.createMissions(YOGA_STARTER.map(parseMission))));
+  api.post('/starter-packs/:name', change((req) => {
+    const { name } = req.params;
+    if (!Object.hasOwn(STARTER_PACKS, name)) throw new NotFound('That starter pack does not exist');
+    store.createMissions(STARTER_PACKS[name].map(parseMission));
+  }));
   api.post('/missions', change((req) => store.createMission(parseMission(req.body))));
   api.put('/missions/:id', change((req) => store.updateMission(id(req), parseMission(req.body))));
   api.delete('/missions/:id', change((req) => store.deleteMission(id(req))));

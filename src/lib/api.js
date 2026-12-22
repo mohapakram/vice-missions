@@ -24,7 +24,7 @@ export const api = {
   login: (password) => request('POST', '/login', { password }),
   logout: () => request('POST', '/logout'),
   getState: () => request('GET', '/state'),
-  loadStarterPack: () => request('POST', '/starter-pack'),
+  loadStarterPack: (name) => request('POST', `/starter-packs/${name}`),
   saveMission: (mission) => (mission.id
     ? request('PUT', `/missions/${mission.id}`, mission)
     : request('POST', '/missions', mission)),

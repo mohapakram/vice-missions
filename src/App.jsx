@@ -66,7 +66,7 @@ export function App() {
     tick: (objective) => run(api.setObjective(objective.id, !objective.done)),
     setActive: (id) => run(api.setActive(id)),
     undo: (id) => run(api.undoMission(id)),
-    loadStarterPack: () => run(api.loadStarterPack()),
+    loadStarterPack: (name) => run(api.loadStarterPack(name)),
     complete: async (id) => {
       const next = await run(api.completeMission(id));
       if (next) setPassed(next.missions.find((m) => m.id === id));

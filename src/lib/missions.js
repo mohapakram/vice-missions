@@ -11,6 +11,24 @@ export const TODAY = 'today';
 export const INDEX_TABS = [TODAY, ...Object.keys(CATEGORIES)];
 export const tabLabel = (tab) => (tab === TODAY ? 'Today' : CATEGORIES[tab].label);
 
+// The missions themselves are in server/starterPacks.js.
+const STARTER_PACKS = [
+  { name: 'yoga', label: 'yoga', category: 'story' },
+  { name: 'gym', label: 'gym', category: 'activities' },
+  { name: 'german', label: 'German', category: 'exploration' },
+];
+
+/**
+ * The packs to offer on an empty tab. A pack is on offer until its category has a mission.
+ * Each category offers its own; Story, where the app opens, and an all-new Today offer every one.
+ */
+export function starterPacksFor(tab, missions) {
+  const offersAll = tab === 'story' || (tab === TODAY && missions.length === 0);
+  return STARTER_PACKS.filter(({ category }) => (
+    (offersAll || tab === category) && !missions.some((m) => m.category === category)
+  ));
+}
+
 export const money = (amount) => `$${amount.toLocaleString('en-US')}`;
 export const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 export const badgeOf = (mission) => mission.badge || [...mission.title][0].toUpperCase();

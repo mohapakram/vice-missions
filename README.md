@@ -28,8 +28,12 @@ Pick a mission, set it as your destination, tick off the objectives, press `C`. 
 | **Activities** | Sports and movement | *Beach Run*: no car, no chase |
 | **Exploration** | Learning | *Learn 10 Spanish Words* |
 
-A new game starts empty. One button loads seven yoga missions, including *Hip Job*, which is a
-stretching routine and not a felony.
+A new game starts empty, with three starter packs to choose from. Each loads with one button and
+is on offer until you have a mission in that category:
+
+- **Yoga** (Story): seven missions, including *Hip Job*, which is a stretching routine and not a felony.
+- **Gym** (Activities): *Heavy Lifting*, *Leg Day* and *Beat Your Record*.
+- **German** (Exploration): ten words a day, up to ordering a coffee and staying in German.
 
 ## The city
 

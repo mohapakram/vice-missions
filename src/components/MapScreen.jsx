@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { dayLabel, timeOfDay } from '../lib/dates.js';
-import { CATEGORIES, indexGroups, INDEX_TABS, money, nextObjective, tabLabel, TODAY } from '../lib/missions.js';
+import { CATEGORIES, indexGroups, INDEX_TABS, money, nextObjective, starterPacksFor, tabLabel, TODAY } from '../lib/missions.js';
 import { useKeys } from '../lib/useKeys.js';
 import { useMedia } from '../lib/useMedia.js';
 import { Icon } from './Icon.jsx';
@@ -32,15 +32,16 @@ function MissionRow({ mission, selected, active, onSelect }) {
   );
 }
 
-function EmptyTab({ tab, firstRun, actions }) {
+function EmptyTab({ tab, missions, actions }) {
+  const firstRun = missions.length === 0;
   const category = tab === TODAY ? 'story' : tab;
   return (
     <div className="empty">
-      <p>{tab === TODAY && !firstRun ? 'Nothing left for today. Go explore.' : `No open missions${CATEGORIES[tab] ? `. ${CATEGORIES[tab].hint} goes here.` : ' yet.'}`}</p>
+      <p>{tab === TODAY && !firstRun ? 'Nothing left for today. Go explore.' : `No open missions${CATEGORIES[tab] ? `. This is the place for ${CATEGORIES[tab].hint.toLowerCase()}.` : ' yet.'}`}</p>
       <button className="solid" onClick={() => actions.edit(newMission(category))}>New mission</button>
-      {firstRun && category === 'story' && (
-        <button className="outline" onClick={actions.loadStarterPack}>Load yoga starter missions</button>
-      )}
+      {starterPacksFor(tab, missions).map(({ name, label }) => (
+        <button key={name} className="outline" onClick={() => actions.loadStarterPack(name)}>Load {label} starter missions</button>
+      ))}
     </div>
   );
 }
@@ -133,7 +134,7 @@ export function MapScreen({ state, actions, keysEnabled }) {
               </ul>
             </section>
           ))}
-          {visible.length === 0 && <EmptyTab tab={tab} firstRun={missions.length === 0} actions={actions} />}
+          {visible.length === 0 && <EmptyTab tab={tab} missions={missions} actions={actions} />}
         </div>
       </section>
 

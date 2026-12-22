@@ -88,10 +88,17 @@ test('bad input gets a readable error', async () => {
   assert.equal((await call('DELETE', '/missions/999')).status, 404);
 });
 
-test('the yoga starter pack is valid', async () => {
-  const { status, body } = await call('POST', '/starter-pack');
-  assert.equal(status, 200);
-  assert.equal(body.missions.filter((m) => m.optional).length, 2);
+test('every starter pack loads into its own category', async () => {
+  const before = (await call('GET', '/state')).body.missions.length;
+  let added = 0;
+  for (const [name, category, size] of [['yoga', 'story', 7], ['gym', 'activities', 3], ['german', 'exploration', 4]]) {
+    const { status, body } = await call('POST', `/starter-packs/${name}`);
+    assert.equal(status, 200);
+    added += size;
+    assert.equal(body.missions.length, before + added);
+    assert.equal(body.missions.filter((m) => m.category === category && m.isNew).length >= size, true);
+  }
+  assert.equal((await call('POST', '/starter-packs/constructor')).status, 404);
 });
 
 test('repeated wrong passwords are locked out', async () => {

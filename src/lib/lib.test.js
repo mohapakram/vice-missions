@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { indexGroups, TODAY } from './missions.js';
+import { indexGroups, starterPacksFor, TODAY } from './missions.js';
 import { longestRun, storyCompletion } from './stats.js';
 import { pinPositions } from './world.js';
 
@@ -39,4 +39,16 @@ test('story completion only counts main missions that can finish', () => {
 test('every mission gets its own spot on the map', () => {
   const positions = pinPositions(Array.from({ length: 25 }, (_, i) => mission(i + 1)));
   assert.equal(new Set([...positions.values()].map(String)).size, 25);
+});
+
+test('a starter pack is offered until its category has a mission', () => {
+  const offered = (tab, missions) => starterPacksFor(tab, missions).map((pack) => pack.name);
+  const gym = mission(1, { category: 'activities', finished: true });
+  assert.deepEqual(offered(TODAY, []), ['yoga', 'gym', 'german']);
+  assert.deepEqual(offered('story', []), ['yoga', 'gym', 'german']);
+  assert.deepEqual(offered('robberies', []), []);
+  assert.deepEqual(offered('story', [gym]), ['yoga', 'german']);
+  assert.deepEqual(offered('activities', [gym]), []);
+  assert.deepEqual(offered('exploration', [gym]), ['german']);
+  assert.deepEqual(offered(TODAY, [gym]), []);
 });
