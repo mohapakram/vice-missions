@@ -106,7 +106,8 @@ They only save you mouse clicks. You still have to do the yoga.
 - "Finish after" ends a repeating mission after that many passes. Leave it empty for a habit with no end.
 - Objectives on repeating missions reset every day. Completing a mission ticks all of them.
 - Daily streaks count days; weekly streaks count weeks that met the target. Weeks start on Monday.
-- **Wanted level:** five wrong passwords and you lie low for a minute.
+- **Your crew, your loot:** everyone signs in with their phone number and a code on WhatsApp. Nobody sees anyone else's missions, streaks or cash.
+- **Wanted level:** five wrong guesses and the code is burned. Ask for a new one.
 
 ## Start a new game
 
@@ -115,12 +116,30 @@ You need Node 22 or newer.
 ```bash
 git clone https://github.com/mohapakram/vice-missions.git
 cd vice-missions
-cp .env.example .env   # then fill in both values
+cp .env.example .env   # then fill in SESSION_SECRET
 npm install
 npm run dev            # http://localhost:5173
 ```
 
-Run the tests with `npm test`.
+Sign in with any number, such as `+49 170 1234567`: without WhatsApp settings, the code is
+printed in the terminal. Run the tests with `npm test`.
+
+## WhatsApp codes
+
+A public server needs a WhatsApp Business account to send the codes. In production the app
+does not start without one.
+
+1. In [Meta for Developers](https://developers.facebook.com/apps), create an app with WhatsApp and add your sender number. Its phone number ID goes in `WHATSAPP_PHONE_NUMBER_ID`.
+2. In WhatsApp Manager, create an **authentication** template with a copy code button and a 5 minute expiry. Once it is approved, its name goes in `WHATSAPP_TEMPLATE` and its language in `WHATSAPP_LANGUAGE`.
+3. Create a system user token with the `whatsapp_business_messaging` permission. It goes in `WHATSAPP_TOKEN`.
+
+Anyone can sign up and Meta charges for messages, so codes are limited:
+
+| Limit | Value |
+| --- | --- |
+| Per phone number | 1 a minute, 5 an hour |
+| Per IP address | 10 an hour |
+| Everyone together | 200 in 24 hours (`MAX_CODES_PER_DAY`) |
 
 ## Move into a safehouse
 
@@ -132,7 +151,7 @@ docker compose up -d --build
 
 The app listens on `127.0.0.1:3000` (set `HOST_PORT` in `.env` to change it). Put a reverse
 proxy with HTTPS in front: in production the sign-in cookie is only sent over HTTPS. The
-proxy must pass `X-Forwarded-For`, which the wrong-password limit uses to tell visitors apart.
+proxy must pass `X-Forwarded-For`, which the limit per IP address uses to tell visitors apart.
 
 **Save your game.** This stops the app first, so everything is flushed to one file:
 
@@ -145,9 +164,10 @@ docker compose stop && docker compose cp app:/data/missions.db ./missions-backup
 React and Vite in front, Express behind, one SQLite file holding the loot.
 
 - `server/progress.js`: streak and "is it done" rules, no I/O
-- `server/store.js`: every database read and write
+- `server/store.js`: every read and write of missions, always for one user
 - `server/app.js`: routes. Each one answers with the full state, so the client never merges updates
-- `server/auth.js`: one password, a signed cookie, a limit on wrong guesses
+- `server/auth.js`: login codes, sessions and the limits on both
+- `server/whatsapp.js`: sends the codes. The only file to change for another provider
 - `src/components/MapScreen.jsx`: the mission list
 - `src/components/Art.jsx`, `src/lib/world.js`: artwork and map shapes
 - `src/lib/missions.js`: categories (its first comment says how to add one)

@@ -4,11 +4,12 @@ import { join } from 'node:path';
 import { createAuth } from './auth.js';
 import { STARTER_PACKS } from './starterPacks.js';
 import { createStore, NotFound } from './store.js';
-import { BadRequest, parseMission, parseToday } from './validate.js';
+import { BadRequest, parseMission, parseName, parseToday } from './validate.js';
 
-export function createApp({ db, password, secret, secureCookie, staticDir }) {
+/** `login` holds the options of createAuth(), apart from the database. */
+export function createApp({ db, login, staticDir }) {
   const app = express();
-  const auth = createAuth({ password, secret, secureCookie });
+  const auth = createAuth({ db, ...login });
   const store = createStore(db);
 
   app.disable('x-powered-by');
@@ -24,7 +25,8 @@ export function createApp({ db, password, secret, secureCookie, staticDir }) {
   app.use(express.json({ limit: '50kb' }));
 
   app.get('/api/health', (req, res) => res.json({ ok: true }));
-  app.post('/api/login', auth.login);
+  app.post('/api/login/code', auth.requestCode);
+  app.post('/api/login/verify', auth.verifyCode);
   app.post('/api/logout', auth.logout);
 
   const api = express.Router();
@@ -34,27 +36,28 @@ export function createApp({ db, password, secret, secureCookie, staticDir }) {
     next();
   });
 
-  // Runs the change, then answers with the full, fresh state.
+  // Runs the change for the signed-in user, then answers with their full, fresh state.
   const change = (action) => (req, res) => {
-    action(req);
-    res.json(store.getState(req.today));
+    action(req.userId, req);
+    res.json(store.getState(req.userId, req.today));
   };
   const id = (req) => Number(req.params.id);
 
   api.get('/state', change(() => {}));
-  api.post('/starter-packs/:name', change((req) => {
+  api.put('/me', change((user, req) => store.setName(user, parseName(req.body?.name))));
+  api.post('/starter-packs/:name', change((user, req) => {
     const { name } = req.params;
     if (!Object.hasOwn(STARTER_PACKS, name)) throw new NotFound('That starter pack does not exist');
-    store.createMissions(STARTER_PACKS[name].map(parseMission));
+    store.createMissions(user, STARTER_PACKS[name].map(parseMission));
   }));
-  api.post('/missions', change((req) => store.createMission(parseMission(req.body))));
-  api.put('/missions/:id', change((req) => store.updateMission(id(req), parseMission(req.body))));
-  api.delete('/missions/:id', change((req) => store.deleteMission(id(req))));
-  api.post('/missions/:id/seen', change((req) => store.markSeen(id(req))));
-  api.post('/missions/:id/completion', change((req) => store.completeMission(id(req), req.today)));
-  api.delete('/missions/:id/completion', change((req) => store.undoMission(id(req), req.today)));
-  api.put('/objectives/:id', change((req) => store.setObjective(id(req), req.body?.done === true, req.today)));
-  api.put('/active', change((req) => store.setActive(req.body?.missionId ?? null)));
+  api.post('/missions', change((user, req) => store.createMission(user, parseMission(req.body))));
+  api.put('/missions/:id', change((user, req) => store.updateMission(user, id(req), parseMission(req.body))));
+  api.delete('/missions/:id', change((user, req) => store.deleteMission(user, id(req))));
+  api.post('/missions/:id/seen', change((user, req) => store.markSeen(user, id(req))));
+  api.post('/missions/:id/completion', change((user, req) => store.completeMission(user, id(req), req.today)));
+  api.delete('/missions/:id/completion', change((user, req) => store.undoMission(user, id(req), req.today)));
+  api.put('/objectives/:id', change((user, req) => store.setObjective(user, id(req), req.body?.done === true, req.today)));
+  api.put('/active', change((user, req) => store.setActive(user, req.body?.missionId ?? null)));
   api.use((req, res) => res.status(404).json({ error: 'Not found' }));
   app.use('/api', api);
 

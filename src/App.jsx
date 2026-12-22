@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { api, SignedOut } from './lib/api.js';
 import { useKeys } from './lib/useKeys.js';
 import { BriefScreen } from './components/BriefScreen.jsx';
-import { LoginScreen } from './components/LoginScreen.jsx';
+import { LoginScreen, NameScreen } from './components/LoginScreen.jsx';
 import { MapScreen } from './components/MapScreen.jsx';
 import { MissionEditor } from './components/MissionEditor.jsx';
 import { MissionPassed } from './components/MissionPassed.jsx';
@@ -19,6 +19,16 @@ export function App() {
   const [passed, setPassed] = useState(null); // mission just passed, or null
   const [error, setError] = useState(null);
 
+  /** Shows the login screen and drops everything of the user who was signed in. */
+  const leave = useCallback(() => {
+    setSignedOut(true);
+    setState(null);
+    setScreen('map');
+    setEditing(null);
+    setPassed(null);
+    setError(null);
+  }, []);
+
   /** Runs an API call and shows its new state. Resolves to that state, or null on failure. */
   const run = useCallback(async (call) => {
     try {
@@ -27,11 +37,11 @@ export function App() {
       setError(null);
       return next;
     } catch (err) {
-      if (err instanceof SignedOut) setSignedOut(true);
+      if (err instanceof SignedOut) leave();
       else setError(err.message);
       return null;
     }
-  }, []);
+  }, [leave]);
 
   const refresh = useCallback(() => run(api.getState()), [run]);
 
@@ -60,6 +70,8 @@ export function App() {
     );
   }
 
+  if (!state.user.name) return <NameScreen onSaved={setState} />;
+
   const actions = {
     edit: setEditing,
     select: (mission) => mission.isNew && run(api.markSeen(mission.id)),
@@ -71,7 +83,7 @@ export function App() {
       const next = await run(api.completeMission(id));
       if (next) setPassed(next.missions.find((m) => m.id === id));
     },
-    signOut: () => api.logout().then(() => setSignedOut(true), (err) => setError(err.message)),
+    signOut: () => api.logout().then(leave, (err) => setError(err.message)),
   };
 
   return (

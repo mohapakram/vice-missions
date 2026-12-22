@@ -1,57 +1,119 @@
-import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
+import { createHmac, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
+import { parseCode, parsePhone } from './validate.js';
 
 const COOKIE = 'session';
-const SESSION_MS = 90 * 86_400_000;
-const MAX_FAILURES = 5;
-const LOCKOUT_MS = 60_000;
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
+const SESSION_MS = 90 * DAY;
+const CODE_MS = 5 * MINUTE;
+const MAX_TRIES = 5; // guesses per code
+const RESEND_MS = MINUTE;
+const MAX_PER_PHONE = 5; // codes per hour
+const MAX_PER_IP = 10; // codes per hour
 
-// Hashing first gives both sides equal length, which timingSafeEqual requires.
-const safeEqual = (a, b) => {
-  const digest = (value) => createHash('sha256').update(value).digest();
-  return timingSafeEqual(digest(a), digest(b));
-};
+const refuse = (res, status, error) => res.status(status).json({ error });
 
 /**
- * One shared password and a signed, stateless cookie: "<expiry>.<hmac>".
- * Changing the password or the secret signs every device out.
+ * Signup and login are the same two steps: ask for a code, then send it back. The first
+ * correct code for a number creates its account.
+ *
+ * Codes and session tokens are stored only as keyed hashes, so a copy of the database cannot
+ * be used to sign in. Every code costs money to send, hence the limits; `maxPerDay` caps the
+ * bill across all users.
  */
-export function createAuth({ password, secret, secureCookie }) {
-  const failures = new Map(); // ip -> { count, until }
-  const sign = (expiry) => createHmac('sha256', `${secret}:${password}`).update(expiry).digest('hex');
+export function createAuth({ db, secret, secureCookie, sendCode, maxPerDay = 200, now = Date.now }) {
+  const sql = {
+    sends: db.prepare(`
+      SELECT COUNT(*) AS total,
+        COUNT(*) FILTER (WHERE phone = @phone AND sent_at > @hourAgo) AS byPhone,
+        COUNT(*) FILTER (WHERE ip = @ip AND sent_at > @hourAgo) AS byIp,
+        MAX(sent_at) FILTER (WHERE phone = @phone) AS lastToPhone
+      FROM code_sends WHERE sent_at > @dayAgo`),
+    logSend: db.prepare('INSERT INTO code_sends (phone, ip, sent_at) VALUES (?, ?, ?)'),
+    forgetSends: db.prepare('DELETE FROM code_sends WHERE sent_at <= ?'),
+    saveCode: db.prepare('INSERT OR REPLACE INTO login_codes (phone, code_hash, expires_at, tries) VALUES (?, ?, ?, 0)'),
+    // Counts the try and reads the code in one statement, so parallel guesses cannot get extra tries.
+    tryCode: db.prepare(`
+      UPDATE login_codes SET tries = tries + 1
+      WHERE phone = ? AND expires_at > ? AND tries < ${MAX_TRIES} RETURNING code_hash`),
+    deleteCode: db.prepare('DELETE FROM login_codes WHERE phone = ? OR expires_at <= ?'),
+    addUser: db.prepare('INSERT OR IGNORE INTO users (phone, created_at) VALUES (?, ?)'),
+    user: db.prepare('SELECT id FROM users WHERE phone = ?'),
+    addSession: db.prepare('INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)'),
+    session: db.prepare('SELECT user_id FROM sessions WHERE token_hash = ? AND expires_at > ?'),
+    deleteSession: db.prepare('DELETE FROM sessions WHERE token_hash = ? OR expires_at <= ?'),
+  };
+  const hash = (value) => createHmac('sha256', secret).update(value).digest('hex');
   const cookieOptions = { httpOnly: true, sameSite: 'strict', secure: secureCookie, path: '/' };
 
-  function isSignedIn(req) {
+  const sessionHash = (req) => {
     const cookie = (req.headers.cookie ?? '').split('; ').find((c) => c.startsWith(`${COOKIE}=`));
-    const [expiry, signature] = (cookie?.slice(COOKIE.length + 1) ?? '').split('.');
-    return Boolean(expiry && signature) && safeEqual(signature, sign(expiry)) && Number(expiry) > Date.now();
+    return hash(`session:${cookie?.slice(COOKIE.length + 1) ?? ''}`);
+  };
+  const codeHash = (phone, code) => hash(`code:${phone}:${code}`);
+
+  /** Why a code may not be sent now, or null. */
+  function limitReached(phone, ip) {
+    const time = now();
+    const sent = sql.sends.get({ phone, ip, hourAgo: time - HOUR, dayAgo: time - DAY });
+    if (sent.lastToPhone > time - RESEND_MS) return 'A code was just sent. Wait a minute before asking for another.';
+    if (sent.byPhone >= MAX_PER_PHONE || sent.byIp >= MAX_PER_IP) return 'Too many codes requested. Try again in an hour.';
+    if (sent.total >= maxPerDay) return 'No more codes can be sent today. Try again tomorrow.';
+    return null;
   }
 
+  const startSession = db.transaction((phone, token) => {
+    const time = now();
+    sql.deleteCode.run(phone, time); // a code works once
+    sql.addUser.run(phone, new Date(time).toISOString());
+    sql.addSession.run(hash(`session:${token}`), sql.user.get(phone).id, time + SESSION_MS);
+  });
+
   return {
+    /** Sets req.userId, or answers 401. */
     requireSession(req, res, next) {
-      if (isSignedIn(req)) next();
-      else res.status(401).json({ error: 'Sign in to continue' });
+      const session = sql.session.get(sessionHash(req), now());
+      if (!session) return refuse(res, 401, 'Sign in to continue');
+      req.userId = session.user_id;
+      return next();
     },
 
-    login(req, res) {
-      const failed = failures.get(req.ip);
-      if (failed && failed.until < Date.now()) failures.delete(req.ip);
-      else if (failed?.count >= MAX_FAILURES) {
-        return res.status(429).json({ error: 'Too many attempts. Wait a minute and try again.' });
-      }
+    async requestCode(req, res) {
+      const phone = parsePhone(req.body?.phone);
+      const reason = limitReached(phone, req.ip);
+      if (reason) return refuse(res, 429, reason);
 
-      if (typeof req.body?.password !== 'string' || !safeEqual(req.body.password, password)) {
-        const count = (failures.get(req.ip)?.count ?? 0) + 1;
-        failures.set(req.ip, { count, until: Date.now() + LOCKOUT_MS });
-        return res.status(401).json({ error: 'Wrong password' });
+      const code = String(randomInt(1_000_000)).padStart(6, '0');
+      sql.forgetSends.run(now() - DAY);
+      // Logged before sending, so failed and simultaneous requests count towards the limits too.
+      sql.logSend.run(phone, req.ip, now());
+      sql.saveCode.run(phone, codeHash(phone, code), now() + CODE_MS);
+      try {
+        await sendCode(phone, code);
+      } catch (err) {
+        console.error(err.message);
+        return refuse(res, 502, 'WhatsApp could not send the code. Check the number and try again in a minute.');
       }
+      return res.json({ phone });
+    },
 
-      failures.delete(req.ip);
-      const expiry = String(Date.now() + SESSION_MS);
-      res.cookie(COOKIE, `${expiry}.${sign(expiry)}`, { ...cookieOptions, maxAge: SESSION_MS });
+    verifyCode(req, res) {
+      const phone = parsePhone(req.body?.phone);
+      const code = parseCode(req.body?.code);
+      const saved = sql.tryCode.get(phone, now());
+      if (!saved) return refuse(res, 400, 'That code has expired. Ask for a new one.');
+      if (!timingSafeEqual(Buffer.from(saved.code_hash), Buffer.from(codeHash(phone, code)))) {
+        return refuse(res, 400, 'Wrong code');
+      }
+      const token = randomBytes(32).toString('base64url');
+      startSession(phone, token);
+      res.cookie(COOKIE, token, { ...cookieOptions, maxAge: SESSION_MS });
       return res.json({ ok: true });
     },
 
     logout(req, res) {
+      sql.deleteSession.run(sessionHash(req), now());
       res.clearCookie(COOKIE, cookieOptions);
       res.json({ ok: true });
     },

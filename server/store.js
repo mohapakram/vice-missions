@@ -3,19 +3,30 @@ import { BadRequest } from './validate.js';
 
 export class NotFound extends Error {}
 
-/** All reads and writes. Every route returns getState(), so the UI never merges updates. */
+/**
+ * All reads and writes of missions. Every function takes the signed-in user first, and
+ * requireMission() is what stops one user from touching another's data: call it before any
+ * write by id. Every route returns getState(), so the UI never merges updates.
+ */
 export function createStore(db) {
   const sql = {
-    missions: db.prepare('SELECT * FROM missions ORDER BY optional, chapter, id'),
-    mission: db.prepare('SELECT * FROM missions WHERE id = ?'),
-    objectives: db.prepare('SELECT * FROM objectives ORDER BY mission_id, position'),
+    missions: db.prepare('SELECT * FROM missions WHERE user_id = ? ORDER BY optional, chapter, id'),
+    mission: db.prepare('SELECT * FROM missions WHERE id = ? AND user_id = ?'),
+    objectives: db.prepare(`
+      SELECT o.* FROM objectives o JOIN missions m ON m.id = o.mission_id
+      WHERE m.user_id = ? ORDER BY o.mission_id, o.position`),
     objective: db.prepare('SELECT * FROM objectives WHERE id = ?'),
     objectivesOf: db.prepare('SELECT id FROM objectives WHERE mission_id = ?'),
-    checks: db.prepare("SELECT objective_id, period FROM objective_checks WHERE period IN ('once', ?)"),
-    completions: db.prepare('SELECT * FROM completions ORDER BY completed_at DESC, id DESC'),
+    checks: db.prepare(`
+      SELECT c.* FROM objective_checks c
+        JOIN objectives o ON o.id = c.objective_id JOIN missions m ON m.id = o.mission_id
+      WHERE m.user_id = ? AND c.period IN ('once', ?)`),
+    completions: db.prepare(`
+      SELECT c.* FROM completions c JOIN missions m ON m.id = c.mission_id
+      WHERE m.user_id = ? ORDER BY c.completed_at DESC, c.id DESC`),
     insertMission: db.prepare(`
-      INSERT INTO missions (title, brief, category, optional, chapter, badge, repeat, per_week, target, reward, created_at)
-      VALUES (@title, @brief, @category, @optional, @chapter, @badge, @repeat, @perWeek, @target, @reward, @createdAt)`),
+      INSERT INTO missions (user_id, title, brief, category, optional, chapter, badge, repeat, per_week, target, reward, created_at)
+      VALUES (@userId, @title, @brief, @category, @optional, @chapter, @badge, @repeat, @perWeek, @target, @reward, @createdAt)`),
     updateMission: db.prepare(`
       UPDATE missions SET title = @title, brief = @brief, category = @category, optional = @optional,
         chapter = @chapter, badge = @badge, repeat = @repeat, per_week = @perWeek, target = @target, reward = @reward
@@ -31,33 +42,34 @@ export function createStore(db) {
       INSERT OR IGNORE INTO completions (mission_id, date, reward, completed_at) VALUES (?, ?, ?, ?)`),
     uncompleteOn: db.prepare('DELETE FROM completions WHERE mission_id = ? AND date = ?'),
     uncompleteAll: db.prepare('DELETE FROM completions WHERE mission_id = ?'),
-    getSetting: db.prepare('SELECT value FROM settings WHERE key = ?'),
-    setSetting: db.prepare('INSERT INTO settings VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value'),
+    user: db.prepare('SELECT * FROM users WHERE id = ?'),
+    setName: db.prepare('UPDATE users SET name = ? WHERE id = ?'),
+    setActive: db.prepare('UPDATE users SET active_mission = ? WHERE id = ?'),
   };
 
   const now = () => new Date().toISOString();
 
-  function requireMission(id) {
-    const mission = sql.mission.get(id);
+  function requireMission(userId, id) {
+    const mission = sql.mission.get(id, userId);
     if (!mission) throw new NotFound('That mission no longer exists');
     return mission;
   }
 
-  function insertMission(mission) {
+  function insertMission(userId, mission) {
     const { lastInsertRowid } = sql.insertMission.run({
-      ...mission, optional: Number(mission.optional), createdAt: now(),
+      ...mission, userId, optional: Number(mission.optional), createdAt: now(),
     });
     mission.objectives.forEach((o, i) => sql.insertObjective.run(lastInsertRowid, o.text, i));
     return Number(lastInsertRowid);
   }
 
-  function getState(today) {
-    const checks = new Set(sql.checks.all(today).map((c) => `${c.objective_id}|${c.period}`));
-    const completions = sql.completions.all();
+  function getState(userId, today) {
+    const checks = new Set(sql.checks.all(userId, today).map((c) => `${c.objective_id}|${c.period}`));
+    const completions = sql.completions.all(userId);
     const datesByMission = Map.groupBy(completions, (c) => c.mission_id);
-    const objectivesByMission = Map.groupBy(sql.objectives.all(), (o) => o.mission_id);
+    const objectivesByMission = Map.groupBy(sql.objectives.all(userId), (o) => o.mission_id);
 
-    const missions = sql.missions.all().map((row) => {
+    const missions = sql.missions.all(userId).map((row) => {
       const mission = {
         id: row.id,
         title: row.title,
@@ -84,9 +96,10 @@ export function createStore(db) {
       };
     });
 
-    const active = Number(sql.getSetting.get('active_mission')?.value) || null;
+    const { name, phone, active_mission: active } = sql.user.get(userId);
     return {
       today,
+      user: { name, phone },
       missions,
       activeId: missions.some((m) => m.id === active && !m.finished) ? active : null,
       cash: completions.reduce((sum, c) => sum + c.reward, 0),
@@ -100,10 +113,12 @@ export function createStore(db) {
     getState,
 
     createMission: db.transaction(insertMission),
-    createMissions: db.transaction((missions) => missions.forEach(insertMission)),
+    createMissions: db.transaction((userId, missions) => {
+      missions.forEach((mission) => insertMission(userId, mission));
+    }),
 
-    updateMission: db.transaction((id, mission) => {
-      requireMission(id);
+    updateMission: db.transaction((userId, id, mission) => {
+      requireMission(userId, id);
       sql.updateMission.run({ ...mission, id, optional: Number(mission.optional) });
       // Keep the ids of surviving objectives so today's ticks survive an edit.
       const existing = new Set(sql.objectivesOf.all(id).map((o) => o.id));
@@ -114,42 +129,44 @@ export function createStore(db) {
       existing.forEach((objectiveId) => sql.deleteObjective.run(objectiveId));
     }),
 
-    deleteMission(id) {
-      requireMission(id);
+    deleteMission(userId, id) {
+      requireMission(userId, id);
       sql.deleteMission.run(id);
     },
 
-    markSeen(id) {
-      requireMission(id);
+    markSeen(userId, id) {
+      requireMission(userId, id);
       sql.markSeen.run(id);
     },
 
-    setObjective(id, done, today) {
+    setObjective(userId, id, done, today) {
       const objective = sql.objective.get(id);
       if (!objective) throw new NotFound('That objective no longer exists');
-      const period = periodKey(requireMission(objective.mission_id), today);
+      const period = periodKey(requireMission(userId, objective.mission_id), today);
       (done ? sql.check : sql.uncheck).run(id, period);
     },
 
     /** Passing a mission also ticks every objective in it. */
-    completeMission: db.transaction((id, today) => {
-      const mission = requireMission(id);
-      const { finished } = getState(today).missions.find((m) => m.id === id);
+    completeMission: db.transaction((userId, id, today) => {
+      const mission = requireMission(userId, id);
+      const { finished } = getState(userId, today).missions.find((m) => m.id === id);
       if (finished) throw new BadRequest('That mission is already finished');
       sql.complete.run(id, today, mission.reward, now());
       const period = periodKey(mission, today);
       sql.objectivesOf.all(id).forEach((o) => sql.check.run(o.id, period));
     }),
 
-    undoMission(id, today) {
-      const mission = requireMission(id);
+    undoMission(userId, id, today) {
+      const mission = requireMission(userId, id);
       if (mission.repeat === 'once') sql.uncompleteAll.run(id);
       else sql.uncompleteOn.run(id, today);
     },
 
-    setActive(id) {
-      if (id !== null) requireMission(id);
-      sql.setSetting.run('active_mission', id === null ? '' : String(id));
+    setActive(userId, id) {
+      if (id !== null) requireMission(userId, id);
+      sql.setActive.run(id, userId);
     },
+
+    setName: (userId, name) => sql.setName.run(name, userId),
   };
 }

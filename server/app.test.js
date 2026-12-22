@@ -10,7 +10,7 @@ const YOGA = {
   objectives: [{ text: 'Three rounds' }, { text: 'Rest' }],
 };
 
-let db, server, base, cookie;
+let db, server, base, cookie, lastCode;
 
 async function call(method, path, body, headers = {}) {
   const res = await fetch(base + path, {
@@ -21,23 +21,63 @@ async function call(method, path, body, headers = {}) {
   return { status: res.status, body: await res.json(), headers: res.headers };
 }
 
+async function signUp(phone) {
+  await call('POST', '/login/code', { phone });
+  const { headers } = await call('POST', '/login/verify', { phone, code: lastCode });
+  return headers.get('set-cookie').split(';')[0];
+}
+
 before(async () => {
   db = openDb(':memory:');
-  const app = createApp({ db, password: 'hunter2', secret: 's', secureCookie: false });
+  const login = { secret: 's', secureCookie: false, sendCode: async (phone, code) => { lastCode = code; } };
+  const app = createApp({ db, login });
   await new Promise((resolve) => { server = app.listen(0, resolve); });
   base = `http://localhost:${server.address().port}/api`;
-  const login = await call('POST', '/login', { password: 'hunter2' });
-  cookie = login.headers.get('set-cookie').split(';')[0];
+  cookie = await signUp('+49 170 0000001');
 });
-beforeEach(() => db.exec('DELETE FROM missions; DELETE FROM settings;'));
+beforeEach(() => db.exec('DELETE FROM missions'));
 after(() => { server.close(); db.close(); });
 
-test('data needs a valid session', async () => {
+test('data needs a valid session, and signing out ends it for good', async () => {
   assert.equal((await call('GET', '/state', undefined, { Cookie: '' })).status, 401);
-  const [name, value] = cookie.split('=');
-  const extended = `${name}=${Number(value.split('.')[0]) + 1}.${value.split('.')[1]}`;
-  assert.equal((await call('GET', '/state', undefined, { Cookie: extended })).status, 401);
+  assert.equal((await call('GET', '/state', undefined, { Cookie: 'session=guess' })).status, 401);
+  const other = { Cookie: await signUp('+49 170 0000002') };
+  assert.equal((await call('GET', '/state', undefined, other)).status, 200);
+  await call('POST', '/logout', undefined, other);
+  assert.equal((await call('GET', '/state', undefined, other)).status, 401);
   assert.equal((await call('GET', '/state')).status, 200);
+});
+
+test('users cannot see or change each other\'s data', async () => {
+  const mine = (await call('POST', '/missions', YOGA)).body.missions[0];
+  await call('PUT', '/active', { missionId: mine.id });
+  await call('PUT', `/objectives/${mine.objectives[0].id}`, { done: true });
+  await call('POST', `/missions/${mine.id}/completion`);
+  const before = (await call('GET', '/state')).body;
+
+  const other = { Cookie: await signUp('+49 170 0000003') };
+  const theirs = (await call('GET', '/state', undefined, other)).body;
+  assert.deepEqual([theirs.missions, theirs.completions, theirs.cash, theirs.activeId], [[], [], 0, null]);
+  for (const [method, path, body] of [
+    ['PUT', `/missions/${mine.id}`, YOGA],
+    ['DELETE', `/missions/${mine.id}`],
+    ['POST', `/missions/${mine.id}/seen`],
+    ['POST', `/missions/${mine.id}/completion`],
+    ['DELETE', `/missions/${mine.id}/completion`],
+    ['PUT', `/objectives/${mine.objectives[0].id}`, { done: false }],
+    ['PUT', '/active', { missionId: mine.id }],
+  ]) {
+    assert.equal((await call(method, path, body, other)).status, 404, `${method} ${path}`);
+  }
+  await call('PUT', '/me', { name: 'Someone else' }, other);
+  await call('POST', '/missions', YOGA, other);
+  assert.deepEqual((await call('GET', '/state')).body, before);
+});
+
+test('a new user picks a name', async () => {
+  assert.equal((await call('GET', '/state')).body.user.name, '');
+  assert.equal((await call('PUT', '/me', { name: ' ' })).status, 400);
+  assert.equal((await call('PUT', '/me', { name: ' Tommy ' })).body.user.name, 'Tommy');
 });
 
 test('passing a mission pays once, ticks objectives, and can be undone', async () => {
@@ -99,11 +139,4 @@ test('every starter pack loads into its own category', async () => {
     assert.equal(body.missions.filter((m) => m.category === category && m.isNew).length >= size, true);
   }
   assert.equal((await call('POST', '/starter-packs/constructor')).status, 404);
-});
-
-test('repeated wrong passwords are locked out', async () => {
-  for (let i = 0; i < 5; i += 1) {
-    assert.equal((await call('POST', '/login', { password: 'nope' })).status, 401);
-  }
-  assert.equal((await call('POST', '/login', { password: 'hunter2' })).status, 429);
 });

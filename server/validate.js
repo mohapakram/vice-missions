@@ -50,6 +50,23 @@ export function parseMission(body) {
   };
 }
 
+export const parseName = (value) => text(value, 'Name', 40, { required: true });
+
+/** Any common way of writing an international number, returned as +<digits>. */
+export function parsePhone(value) {
+  const phone = String(value ?? '').replace(/\(0\)|[\s().\/-]/g, '').replace(/^00/, '+');
+  if (!/^\+[1-9]\d{7,14}$/.test(phone)) {
+    throw new BadRequest('Enter your number with its country code, such as +49 170 1234567');
+  }
+  return phone;
+}
+
+export function parseCode(value) {
+  const code = String(value ?? '').replace(/\s/g, '');
+  if (!/^\d{6}$/.test(code)) throw new BadRequest('The code has 6 digits');
+  return code;
+}
+
 /** The browser sends its local date; allow a day either side of UTC for time zones. */
 export function parseToday(value) {
   const time = /^\d{4}-\d{2}-\d{2}$/.test(value ?? '') ? Date.parse(value) : NaN;

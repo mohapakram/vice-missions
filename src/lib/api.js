@@ -14,15 +14,17 @@ async function request(method, path, body) {
     throw new Error('No connection. Nothing was saved.');
   }
   const data = await res.json().catch(() => ({}));
-  if (res.status === 401 && path !== '/login') throw new SignedOut();
+  if (res.status === 401) throw new SignedOut();
   if (!res.ok) throw new Error(data.error ?? 'Something failed on the server');
   return data;
 }
 
-// Every call except login and logout resolves to the full app state.
+// Every call except the first three resolves to the full app state.
 export const api = {
-  login: (password) => request('POST', '/login', { password }),
+  requestCode: (phone) => request('POST', '/login/code', { phone }),
+  verifyCode: (phone, code) => request('POST', '/login/verify', { phone, code }),
   logout: () => request('POST', '/logout'),
+  saveName: (name) => request('PUT', '/me', { name }),
   getState: () => request('GET', '/state'),
   loadStarterPack: (name) => request('POST', `/starter-packs/${name}`),
   saveMission: (mission) => (mission.id

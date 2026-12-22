@@ -2,13 +2,25 @@ import { mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { createApp } from './app.js';
 import { openDb } from './db.js';
+import { terminalSender, whatsappSender } from './whatsapp.js';
 
-const { APP_PASSWORD, SESSION_SECRET, NODE_ENV } = process.env;
-const port = Number(process.env.PORT ?? 3000);
-const dbPath = process.env.DB_PATH ?? 'data/missions.db';
+const { env } = process;
+const production = env.NODE_ENV === 'production';
+const port = Number(env.PORT ?? 3000);
+const dbPath = env.DB_PATH ?? 'data/missions.db';
 
-if (!APP_PASSWORD || !SESSION_SECRET) {
-  console.error('Set APP_PASSWORD and SESSION_SECRET (see .env.example).');
+// Without WhatsApp settings, codes are printed to the terminal. Never do that in production.
+const required = ['SESSION_SECRET'];
+if (production || env.WHATSAPP_TOKEN) required.push('WHATSAPP_TOKEN', 'WHATSAPP_PHONE_NUMBER_ID', 'WHATSAPP_TEMPLATE');
+const missing = required.filter((name) => !env[name]);
+if (missing.length > 0) {
+  console.error(`Set ${missing.join(', ')} (see .env.example).`);
+  process.exit(1);
+}
+
+const maxPerDay = Number(env.MAX_CODES_PER_DAY || 200);
+if (!Number.isInteger(maxPerDay)) {
+  console.error('MAX_CODES_PER_DAY must be a whole number.');
   process.exit(1);
 }
 
@@ -16,9 +28,19 @@ mkdirSync(dirname(dbPath), { recursive: true });
 const db = openDb(dbPath);
 const app = createApp({
   db,
-  password: APP_PASSWORD,
-  secret: SESSION_SECRET,
-  secureCookie: NODE_ENV === 'production', // browsers drop secure cookies over plain HTTP
+  login: {
+    secret: env.SESSION_SECRET,
+    secureCookie: production, // browsers drop secure cookies over plain HTTP
+    maxPerDay,
+    sendCode: env.WHATSAPP_TOKEN
+      ? whatsappSender({
+        token: env.WHATSAPP_TOKEN,
+        phoneNumberId: env.WHATSAPP_PHONE_NUMBER_ID,
+        template: env.WHATSAPP_TEMPLATE,
+        language: env.WHATSAPP_LANGUAGE || 'en_US',
+      })
+      : terminalSender,
+  },
   staticDir: join(import.meta.dirname, '../dist'),
 });
 
