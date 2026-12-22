@@ -37,8 +37,8 @@ function EmptyTab({ tab, firstRun, actions }) {
   return (
     <div className="empty">
       <p>{tab === TODAY && !firstRun ? 'Nothing left for today. Go explore.' : `No open missions${CATEGORIES[tab] ? `. ${CATEGORIES[tab].hint} goes here.` : ' yet.'}`}</p>
-      <button className="solid" onClick={() => actions.edit(newMission(category))}>New mission</button>
-      {firstRun && category === 'story' && (
+      {actions && <button className="solid" onClick={() => actions.edit(newMission(category))}>New mission</button>}
+      {actions && firstRun && category === 'story' && (
         <button className="outline" onClick={actions.loadStarterPack}>Load yoga starter missions</button>
       )}
     </div>
@@ -46,7 +46,7 @@ function EmptyTab({ tab, firstRun, actions }) {
 }
 
 export function MapScreen({ state, actions, keysEnabled }) {
-  const { missions, activeId, cash } = state;
+  const { missions, activeId, cash, readOnly } = state;
   const now = useNow();
   const phone = useMedia('(max-width: 760px)');
   const [tab, setTab] = useState('story');
@@ -62,7 +62,7 @@ export function MapScreen({ state, actions, keysEnabled }) {
   const select = (mission) => {
     setSelectedId(mission.id);
     setCardOpen(true);
-    actions.select(mission);
+    if (!readOnly) actions.select(mission);
   };
   const openTab = (next) => { setTab(next); setSelectedId(null); setCardOpen(false); };
   const stepTab = (n) => openTab(INDEX_TABS[(INDEX_TABS.indexOf(tab) + n + INDEX_TABS.length) % INDEX_TABS.length]);
@@ -86,10 +86,7 @@ export function MapScreen({ state, actions, keysEnabled }) {
     ArrowDown: () => stepRow(1),
     ArrowLeft: () => stepTab(-1),
     ArrowRight: () => stepTab(1),
-    c: togglePass,
-    d: toggleActive,
-    x: edit,
-    n: create,
+    ...(!readOnly && { c: togglePass, d: toggleActive, x: edit, n: create }),
     Escape: () => setCardOpen(false),
   }, keysEnabled);
 
@@ -133,7 +130,7 @@ export function MapScreen({ state, actions, keysEnabled }) {
               </ul>
             </section>
           ))}
-          {visible.length === 0 && <EmptyTab tab={tab} firstRun={missions.length === 0} actions={actions} />}
+          {visible.length === 0 && <EmptyTab tab={tab} firstRun={missions.length === 0} actions={readOnly ? null : actions} />}
         </div>
       </section>
 
@@ -143,8 +140,10 @@ export function MapScreen({ state, actions, keysEnabled }) {
         <p className="subtitle"><b>{active.title}</b>{nextObjective(active) && `: ${nextObjective(active)}`}</p>
       )}
 
-      {showCard && <MissionCard key={selected.id} mission={selected} onTick={actions.tick} onClose={() => setCardOpen(false)} />}
-      <Prompts items={[...(showCard ? missionPrompts : []), { label: 'New mission', glyph: 'N', onClick: create }]} />
+      {showCard && <MissionCard key={selected.id} mission={selected} onTick={readOnly ? null : actions.tick} onClose={() => setCardOpen(false)} />}
+      <Prompts items={readOnly
+        ? [{ label: 'Sign in to edit', glyph: '→', onClick: actions.signIn }]
+        : [...(showCard ? missionPrompts : []), { label: 'New mission', glyph: 'N', onClick: create }]} />
     </main>
   );
 }

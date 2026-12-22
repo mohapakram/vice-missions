@@ -27,7 +27,13 @@ export function createApp({ db, password, secret, secureCookie, staticDir }) {
   app.post('/api/login', auth.login);
   app.post('/api/logout', auth.logout);
 
+  const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
   const api = express.Router();
+  api.get('/state', (req, res, next) => {
+    if (req.get('X-Gate') !== 'view' || !LOOPBACK.has(req.socket.remoteAddress) || auth.isSignedIn(req)) return next();
+    const today = parseToday(req.get('X-Local-Date'));
+    res.json({ ...store.getState(today), readOnly: true });
+  });
   api.use(auth.requireSession);
   api.use((req, res, next) => {
     req.today = parseToday(req.get('X-Local-Date'));

@@ -25,7 +25,7 @@ export function MissionCard({ mission, onTick, onClose }) {
           {mission.objectives.map((objective) => (
             <li key={objective.id}>
               <label>
-                <input type="checkbox" checked={objective.done} disabled={mission.finished} onChange={() => onTick(objective)} />
+                <input type="checkbox" checked={objective.done} disabled={mission.finished || !onTick} onChange={() => onTick(objective)} />
                 <span>{objective.text}</span>
               </label>
             </li>

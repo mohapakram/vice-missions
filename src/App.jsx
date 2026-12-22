@@ -50,7 +50,7 @@ export function App() {
   useKeys({ q: () => step(-1), e: () => step(1) }, Boolean(state) && !overlayOpen && !signedOut);
 
   if (signedOut) {
-    return <LoginScreen onSignedIn={() => { setSignedOut(false); refresh(); }} />;
+    return <LoginScreen onCancel={state?.readOnly ? () => setSignedOut(false) : null} onSignedIn={() => { setSignedOut(false); refresh(); }} />;
   }
   if (!state) {
     return (
@@ -61,6 +61,7 @@ export function App() {
   }
 
   const actions = {
+    signIn: () => setSignedOut(true),
     edit: setEditing,
     select: (mission) => mission.isNew && run(api.markSeen(mission.id)),
     tick: (objective) => run(api.setObjective(objective.id, !objective.done)),
@@ -71,7 +72,7 @@ export function App() {
       const next = await run(api.completeMission(id));
       if (next) setPassed(next.missions.find((m) => m.id === id));
     },
-    signOut: () => api.logout().then(() => setSignedOut(true), (err) => setError(err.message)),
+    signOut: () => api.logout().then(refresh, (err) => setError(err.message)),
   };
 
   return (

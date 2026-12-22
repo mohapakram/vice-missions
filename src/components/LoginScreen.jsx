@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { api } from '../lib/api.js';
 import { Scene } from './Art.jsx';
 
-export function LoginScreen({ onSignedIn }) {
+export function LoginScreen({ onSignedIn, onCancel }) {
   const [password, setPassword] = useState('');
   const [error, setError] = useState(null);
 
@@ -27,6 +27,7 @@ export function LoginScreen({ onSignedIn }) {
         </label>
         {error && <p className="form-error" role="alert">{error}</p>}
         <button className="solid">Sign in</button>
+        {onCancel && <button type="button" className="outline" onClick={onCancel}>Back to map</button>}
       </form>
     </main>
   );

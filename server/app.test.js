@@ -40,6 +40,16 @@ test('data needs a valid session', async () => {
   assert.equal((await call('GET', '/state')).status, 200);
 });
 
+test('public visitors can view missions but only a signed-in editor can change them', async () => {
+  const { body } = await call('POST', '/missions', YOGA);
+  const guest = { Cookie: '', 'X-Gate': 'view' };
+  const state = await call('GET', '/state', undefined, guest);
+  assert.deepEqual(state.body, { ...body, readOnly: true });
+  assert.equal((await call('POST', '/missions', YOGA, guest)).status, 401);
+  assert.equal((await call('DELETE', `/missions/${body.missions[0].id}`, undefined, guest)).status, 401);
+  assert.deepEqual((await call('GET', '/state', undefined, { 'X-Gate': 'view' })).body, body);
+});
+
 test('passing a mission pays once, ticks objectives, and can be undone', async () => {
   const [mission] = (await call('POST', '/missions', YOGA)).body.missions;
   await call('POST', `/missions/${mission.id}/completion`);

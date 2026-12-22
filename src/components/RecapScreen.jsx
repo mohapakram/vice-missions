@@ -30,7 +30,7 @@ export function RecapScreen({ category, state, keysEnabled, onBack, onEdit }) {
   const mission = tab.missions.find((m) => m.id === selectedId) ?? tab.missions[0];
   const earned = state.completions.filter((c) => c.missionId === mission?.id).reduce((sum, c) => sum + c.reward, 0);
 
-  useKeys({ x: () => mission && onEdit(mission) }, keysEnabled);
+  useKeys({ x: () => mission && onEdit(mission) }, keysEnabled && !state.readOnly);
 
   return (
     <main className="purple page recap">
@@ -65,7 +65,7 @@ export function RecapScreen({ category, state, keysEnabled, onBack, onEdit }) {
         ) : <p>Nothing here yet.</p>}
       </div>
       <Prompts items={[
-        mission && { label: 'Edit', glyph: 'X', onClick: () => onEdit(mission) },
+        !state.readOnly && mission && { label: 'Edit', glyph: 'X', onClick: () => onEdit(mission) },
         { label: 'Back', glyph: 'Esc', onClick: onBack },
       ]}
       />

@@ -27,6 +27,7 @@ export function createAuth({ password, secret, secureCookie }) {
   }
 
   return {
+    isSignedIn,
     requireSession(req, res, next) {
       if (isSignedIn(req)) next();
       else res.status(401).json({ error: 'Sign in to continue' });

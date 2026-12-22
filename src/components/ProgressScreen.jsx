@@ -56,7 +56,9 @@ export function ProgressScreen({ state, actions, keysEnabled }) {
       <p className="counter"><b>{index + 1}</b> / {CARDS.length}</p>
       <Prompts items={[
         { label: 'Select', glyph: '↵', onClick: () => setOpen(CARDS[index][0]) },
-        { label: 'Sign out', glyph: '⏻', onClick: actions.signOut },
+        state.readOnly
+          ? { label: 'Sign in to edit', glyph: '→', onClick: actions.signIn }
+          : { label: 'Sign out', glyph: '⏻', onClick: actions.signOut },
       ]}
       />
     </main>
